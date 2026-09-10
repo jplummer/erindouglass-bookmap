@@ -78,7 +78,6 @@ erindouglass-bookmap/
 - **pyyaml**: YAML parsing
 - **ruamel.yaml**: YAML editing with formatting preservation
 - **geopy**: Geocoding with Nominatim
-- **python-dotenv**: Environment configuration
 
 ### Geocoding Service
 - **Nominatim** (OpenStreetMap)
