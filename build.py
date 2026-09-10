@@ -12,11 +12,6 @@ import sys
 import re
 from pathlib import Path
 
-# Try to import API key from config file
-try:
-    from config import STADIA_API_KEY
-except ImportError:
-    STADIA_API_KEY = os.getenv('STADIA_API_KEY', '')
 from geopy.geocoders import Nominatim
 from geopy.exc import GeocoderTimedOut, GeocoderServiceError
 
@@ -29,6 +24,25 @@ CSS_FILE = "static/css/map.css"
 
 # Geocoding rate limit (Nominatim requires max 1 request per second)
 GEOCODE_DELAY = 1.1  # Slightly more than 1 second to be safe
+
+
+def cover_url_for_isbn(isbn):
+    """Derive a cover URL from an ISBN, without a network call.
+
+    Open Library is preferred and is what books.yaml uses: its covers load from an
+    ordinary web server with permissive CORS. It has no artwork for roughly one
+    book in five, and answers those with a 1x1 transparent GIF rather than an
+    error, so a URL derived here is not a guarantee of a visible cover.
+    `enrich_books.py` checks availability through the Open Library Books API and
+    falls back to Google Books; this build-time path is only a last resort for a
+    book whose `cover:` is missing or is a stale local path.
+    """
+    if not isbn:
+        return None
+    clean = re.sub(r"[^0-9Xx]", "", str(isbn))
+    if not clean:
+        return None
+    return f"https://covers.openlibrary.org/b/isbn/{clean}-L.jpg"
 
 
 def validate_yaml(data):
@@ -227,21 +241,21 @@ def process_books(books_data, cache):
             if 'author' in book:
                 processed_book['author'] = book['author']
             
-            # Handle cover image: explicit cover URL or auto-generate from ISBN
+            # Handle cover image: explicit cover URL or derive one from the ISBN.
+            # Open Library is used rather than Google Books because its covers load
+            # from an ordinary web server without CORS trouble.
             if 'cover' in book and book['cover']:
-                # Check if it's a local file path (starts with "covers/")
+                # A leftover local path ("covers/...") can't be served; derive instead
                 if book['cover'].startswith('covers/'):
-                    # Convert to Google Books static link using ISBN
-                    if 'isbn' in book and book['isbn']:
-                        processed_book['cover'] = f"https://books.google.com/books?vid=ISBN{book['isbn']}&printsec=frontcover&img=1&zoom=1"
-                    else:
-                        processed_book['cover'] = book['cover']
+                    derived = cover_url_for_isbn(book.get('isbn'))
+                    processed_book['cover'] = derived if derived else book['cover']
                 else:
                     # Use explicit URL as-is
                     processed_book['cover'] = book['cover']
             elif 'isbn' in book and book['isbn']:
-                # Auto-generate cover URL from ISBN using Google Books static link
-                processed_book['cover'] = f"https://books.google.com/books?vid=ISBN{book['isbn']}&printsec=frontcover&img=1&zoom=1"
+                derived = cover_url_for_isbn(book['isbn'])
+                if derived:
+                    processed_book['cover'] = derived
             
             if 'review' in book:
                 processed_book['review'] = book['review']
@@ -255,11 +269,14 @@ def process_books(books_data, cache):
     return processed_books
 
 
-def generate_map_js(books_data, include_style_switcher=False, default_style='positron', default_pin_style='default'):
+def generate_map_js(books_data, include_style_switcher=False, default_style='alidade_smooth', default_pin_style='default'):
     """Generate JavaScript code to initialize the map"""
     
-    # API key only in preview mode, rely on domain restrictions in production
-    api_key_param = f'?api_key={STADIA_API_KEY}' if (include_style_switcher and STADIA_API_KEY) else ''
+    # No API key is used anywhere. Stadia styles authenticate by domain: register
+    # the site's domain at https://client.stadiamaps.com/ under Manage Properties.
+    # Unauthenticated localhost requests are allowed, so `python3 -m http.server`
+    # previews work as-is; opening the file directly (file://) sends no referrer
+    # and those styles will come back blank.
     
     js = """
     // Initialize map (temporary view, will be adjusted to fit markers)
@@ -267,21 +284,6 @@ def generate_map_js(books_data, include_style_switcher=False, default_style='pos
     
     // Define available tile layers
     const tileLayers = {
-        'positron': {
-            url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-            options: { subdomains: 'abcd', maxZoom: 19 }
-        },
-        'voyager': {
-            url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-            options: { subdomains: 'abcd', maxZoom: 19 }
-        },
-        'dark': {
-            url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-            options: { subdomains: 'abcd', maxZoom: 19 }
-        },
         'osm': {
             url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -293,37 +295,72 @@ def generate_map_js(books_data, include_style_switcher=False, default_style='pos
             options: { maxZoom: 19 }
         },
         'terrain': {
-            url: 'https://tiles.stadiamaps.com/tiles/stamen_terrain/{z}/{x}/{y}{r}.png""" + api_key_param + """',
+            url: 'https://tiles.stadiamaps.com/tiles/stamen_terrain/{z}/{x}/{y}{r}.png',
             attribution: '&copy; <a href="https://stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://stamen.com/" target="_blank">Stamen Design</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
             options: { maxZoom: 18 }
         },
         'toner': {
-            url: 'https://tiles.stadiamaps.com/tiles/stamen_toner/{z}/{x}/{y}{r}.png""" + api_key_param + """',
+            url: 'https://tiles.stadiamaps.com/tiles/stamen_toner/{z}/{x}/{y}{r}.png',
             attribution: '&copy; <a href="https://stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://stamen.com/" target="_blank">Stamen Design</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
             options: { maxZoom: 20 }
         },
         'watercolor': {
-            url: 'https://tiles.stadiamaps.com/tiles/stamen_watercolor/{z}/{x}/{y}.jpg""" + api_key_param + """',
+            url: 'https://tiles.stadiamaps.com/tiles/stamen_watercolor/{z}/{x}/{y}.jpg',
             attribution: '&copy; <a href="https://stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://stamen.com/" target="_blank">Stamen Design</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
             options: { maxZoom: 16 }
         },
         'alidade_smooth': {
-            url: 'https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png""" + api_key_param + """',
+            url: 'https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png',
             attribution: '&copy; <a href="https://stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://openmaptiles.org/" target="_blank">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
             options: { maxZoom: 20 }
         },
         'alidade_smooth_dark': {
-            url: 'https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png""" + api_key_param + """',
+            url: 'https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png',
             attribution: '&copy; <a href="https://stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://openmaptiles.org/" target="_blank">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
             options: { maxZoom: 20 }
         },
         'osm_bright': {
-            url: 'https://tiles.stadiamaps.com/tiles/osm_bright/{z}/{x}/{y}{r}.png""" + api_key_param + """',
+            url: 'https://tiles.stadiamaps.com/tiles/osm_bright/{z}/{x}/{y}{r}.png',
             attribution: '&copy; <a href="https://stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://openmaptiles.org/" target="_blank">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
             options: { maxZoom: 20 }
         },
+        'alidade_bright': {
+            url: 'https://tiles.stadiamaps.com/tiles/alidade_bright/{z}/{x}/{y}{r}.png',
+            attribution: '&copy; <a href="https://stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://openmaptiles.org/" target="_blank">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            options: { maxZoom: 20 }
+        },
+        'toner_labels': {
+            url: 'https://tiles.stadiamaps.com/tiles/stamen_toner_labels/{z}/{x}/{y}{r}.png',
+            attribution: '&copy; <a href="https://stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://stamen.com/" target="_blank">Stamen Design</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            options: { maxZoom: 20 }
+        },
+        'terrain_background': {
+            url: 'https://tiles.stadiamaps.com/tiles/stamen_terrain_background/{z}/{x}/{y}{r}.png',
+            attribution: '&copy; <a href="https://stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://stamen.com/" target="_blank">Stamen Design</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            options: { maxZoom: 18 }
+        },
+        'terrain_labels': {
+            url: 'https://tiles.stadiamaps.com/tiles/stamen_terrain_labels/{z}/{x}/{y}{r}.png',
+            attribution: '&copy; <a href="https://stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://stamen.com/" target="_blank">Stamen Design</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            options: { maxZoom: 18 }
+        },
+        'terrain_lines': {
+            url: 'https://tiles.stadiamaps.com/tiles/stamen_terrain_lines/{z}/{x}/{y}{r}.png',
+            attribution: '&copy; <a href="https://stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://stamen.com/" target="_blank">Stamen Design</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            options: { maxZoom: 18 }
+        },
+        // Measured 2026-09-10: satellite answers 200 from localhost and 403 with an
+        // "Upgrade for Access" tile from jonplummer.com, while every other Stadia
+        // style answers 200 from localhost, a registered domain, and an unregistered
+        // one alike. It is the only style where Stadia actually enforces, so if it
+        // comes back grey on a live site the account or property needs attention.
+        'alidade_satellite': {
+            url: 'https://tiles.stadiamaps.com/tiles/alidade_satellite/{z}/{x}/{y}{r}.jpg',
+            attribution: '&copy; CNES, Distribution Airbus DS, &copy; Airbus DS, &copy; PlanetObserver (Contains Copernicus Data) | &copy; <a href="https://stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://openmaptiles.org/" target="_blank">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            options: { maxZoom: 20 }
+        },
         'outdoors': {
-            url: 'https://tiles.stadiamaps.com/tiles/outdoors/{z}/{x}/{y}{r}.png""" + api_key_param + """',
+            url: 'https://tiles.stadiamaps.com/tiles/outdoors/{z}/{x}/{y}{r}.png',
             attribution: '&copy; <a href="https://stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://openmaptiles.org/" target="_blank">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
             options: { maxZoom: 20 }
         },
@@ -342,30 +379,10 @@ def generate_map_js(books_data, include_style_switcher=False, default_style='pos
             attribution: '&copy; <a href="https://www.esri.com/">Esri</a>, Maxar, Earthstar Geographics, and the GIS User Community',
             options: { maxZoom: 19 }
         },
-        'wikimedia': {
-            url: 'https://maps.wikimedia.org/osm-intl/{z}/{x}/{y}.png',
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="https://wikimediafoundation.org/wiki/Maps_Terms_of_Use">Wikimedia maps</a>',
-            options: { maxZoom: 18 }
-        },
         'toner_lite': {
-            url: 'https://tiles.stadiamaps.com/tiles/stamen_toner_lite/{z}/{x}/{y}{r}.png""" + api_key_param + """',
+            url: 'https://tiles.stadiamaps.com/tiles/stamen_toner_lite/{z}/{x}/{y}{r}.png',
             attribution: '&copy; <a href="https://stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://stamen.com/" target="_blank">Stamen Design</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
             options: { maxZoom: 20 }
-        },
-        'voyager_nolabels': {
-            url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png',
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-            options: { subdomains: 'abcd', maxZoom: 19 }
-        },
-        'positron_nolabels': {
-            url: 'https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png',
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-            options: { subdomains: 'abcd', maxZoom: 19 }
-        },
-        'dark_nolabels': {
-            url: 'https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png',
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-            options: { subdomains: 'abcd', maxZoom: 19 }
         },
         'osm_de': {
             url: 'https://{s}.tile.openstreetmap.de/{z}/{x}/{y}.png',
@@ -373,12 +390,12 @@ def generate_map_js(books_data, include_style_switcher=False, default_style='pos
             options: { maxZoom: 18 }
         },
         'toner_background': {
-            url: 'https://tiles.stadiamaps.com/tiles/stamen_toner_background/{z}/{x}/{y}{r}.png""" + api_key_param + """',
+            url: 'https://tiles.stadiamaps.com/tiles/stamen_toner_background/{z}/{x}/{y}{r}.png',
             attribution: '&copy; <a href="https://stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://stamen.com/" target="_blank">Stamen Design</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
             options: { maxZoom: 20 }
         },
         'toner_lines': {
-            url: 'https://tiles.stadiamaps.com/tiles/stamen_toner_lines/{z}/{x}/{y}{r}.png""" + api_key_param + """',
+            url: 'https://tiles.stadiamaps.com/tiles/stamen_toner_lines/{z}/{x}/{y}{r}.png',
             attribution: '&copy; <a href="https://stadiamaps.com/" target="_blank">Stadia Maps</a> &copy; <a href="https://stamen.com/" target="_blank">Stamen Design</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
             options: { maxZoom: 20 }
         },
@@ -460,7 +477,17 @@ def generate_map_js(books_data, include_style_switcher=False, default_style='pos
     window.togglePanel = function() {
         const panel = document.getElementById('stylePanel');
         panel.classList.toggle('collapsed');
-    };"""
+    };
+
+    // On a narrow screen the open panel covers most of the map, so start it
+    // collapsed there and let the reader open it. Only applies before the reader
+    // has touched it; once they toggle it, their choice stands.
+    (function () {
+        const panel = document.getElementById('stylePanel');
+        if (panel && window.matchMedia('(max-width: 700px)').matches) {
+            panel.classList.add('collapsed');
+        }
+    })();"""
     
     js += """
     
@@ -654,16 +681,37 @@ def generate_map_js(books_data, include_style_switcher=False, default_style='pos
     // Initial marker creation
     const bounds = createMarkers();
     
-    // Set default view (centered on Europe/North America, zoom level 3)
-    // This prevents extreme outliers from forcing a too-wide view
-    // Off-screen indicators will show markers outside this view
+    // Set the opening view by fitting the bulk of the pins.
+    //
+    // A fixed centre and zoom used to do this job, which worked on a wide screen
+    // and failed on a narrow one: the same zoom 3 that frames the pins on a laptop
+    // leaves most of them off both edges of a phone. fitBounds measures the
+    // viewport, so the same call frames the books at either shape.
+    //
+    // It fits the middle 90% of pins rather than all of them. One book set in
+    // Antarctica would otherwise drag the map out to a whole-world view, which is
+    // the problem the fixed zoom was introduced to avoid. The off-screen
+    // indicators account for whatever falls outside. maxZoom holds a wide screen
+    // at the zoom level it had before.
     if (bounds.length > 0) {
-        // Calculate center of all markers
-        let centerLat = bounds.reduce((sum, b) => sum + b[0], 0) / bounds.length;
-        let centerLng = bounds.reduce((sum, b) => sum + b[1], 0) / bounds.length;
+        const percentile = (values, p) => {
+            const sorted = [...values].sort((a, b) => a - b);
+            const i = Math.round((sorted.length - 1) * p);
+            return sorted[Math.min(sorted.length - 1, Math.max(0, i))];
+        };
+        const lats = bounds.map(b => b[0]);
+        const lngs = bounds.map(b => b[1]);
+        const southWest = [percentile(lats, 0.05), percentile(lngs, 0.05)];
+        const northEast = [percentile(lats, 0.95), percentile(lngs, 0.95)];
         
-        // Set view with moderate zoom (3 = continent level, good for global view)
-        map.setView([centerLat, centerLng], 3);
+        // Leaflet has no tiles above or below the world, so any zoom where the
+        // world is shorter than the viewport leaves grey bands at top and bottom.
+        // Find the zoom that still fills the height and refuse to go below it,
+        // both here and when the reader zooms out by hand.
+        const worldFillZoom = Math.max(0, Math.ceil(Math.log2(map.getSize().y / 256)));
+        map.setMinZoom(worldFillZoom);
+        
+        map.fitBounds([southWest, northEast], { maxZoom: 3, padding: [24, 24] });
     }
     
     // Create offscreen marker indicators
@@ -730,7 +778,7 @@ def generate_map_js(books_data, include_style_switcher=False, default_style='pos
     return js
 
 
-def generate_html(books_data, preview_mode=False, default_style='positron', default_pin_style='default'):
+def generate_html(books_data, preview_mode=False, default_style='alidade_smooth', default_pin_style='default'):
     """Generate the HTML file with embedded map"""
     map_js = generate_map_js(books_data, include_style_switcher=preview_mode, default_style=default_style, default_pin_style=default_pin_style)
     
@@ -1016,6 +1064,17 @@ def generate_html(books_data, preview_mode=False, default_style='positron', defa
             display: none;
         }
         
+        @media (max-width: 700px) {
+            .style-panel {
+                max-width: calc(100% - 16px);
+            }
+            
+            .style-panel:not(.collapsed) .panel-content {
+                max-height: 60vh;
+                overflow-y: auto;
+            }
+        }
+        
         .panel-toggle {
             padding: 6px 10px;
             background: #007bff;
@@ -1123,34 +1182,32 @@ def generate_html(books_data, preview_mode=False, default_style='positron', defa
     # Add style chooser panel in preview mode
     if preview_mode:
         # Generate buttons with active class on default style
+        # Styles that draw with no credentials at all. Stadia's authenticate by
+        # registered domain; the rest are open tile servers.
         styles = [
-            ('positron', 'Positron'),
-            ('voyager', 'Voyager'),
-            ('dark', 'Dark'),
-            ('osm', 'OSM'),
-            ('humanitarian', 'HOT'),
-            ('terrain', 'Terrain'),
-            ('toner', 'Toner'),
             ('watercolor', 'Watercolor'),
             ('alidade_smooth', 'Alidade'),
             ('alidade_smooth_dark', 'Alidade Dark'),
-            ('osm_bright', 'OSM Bright'),
-            ('outdoors', 'Outdoors'),
-            ('opentopomap', 'TopoMap'),
-            ('cyclosm', 'CyclOSM'),
-            ('esri_world', 'Satellite'),
-            ('wikimedia', 'Wikimedia'),
+            ('alidade_bright', 'Alidade Bright'),
+            ('alidade_satellite', 'Stadia Satellite'),
+            ('toner', 'Toner'),
             ('toner_lite', 'Toner Lite'),
-            ('voyager_nolabels', 'Voyager NL'),
-            ('positron_nolabels', 'Positron NL'),
-            ('dark_nolabels', 'Dark NL'),
-            ('osm_de', 'OSM DE'),
             ('toner_background', 'Toner BG'),
-            ('toner_lines', 'Toner Lines'),
+            ('terrain', 'Terrain'),
+            ('terrain_background', 'Terrain BG'),
+            ('outdoors', 'Outdoors'),
+            ('osm_bright', 'OSM Bright'),
+            ('osm', 'OSM'),
+            ('osm_de', 'OSM DE'),
+            ('humanitarian', 'HOT'),
+            ('cyclosm', 'CyclOSM'),
+            ('opentopomap', 'TopoMap'),
+            ('esri_world', 'Esri Satellite'),
             ('esri_world_street', 'Esri Street'),
             ('esri_world_topo', 'Esri Topo'),
             ('esri_natgeo', 'Nat Geo')
         ]
+
         
         buttons_html = ""
         for style_id, style_name in styles:
@@ -1196,6 +1253,7 @@ def generate_html(books_data, preview_mode=False, default_style='positron', defa
 {buttons_html.rstrip()}
                 </div>
             </div>
+
         </div>
     </div>"""
     
@@ -1267,8 +1325,9 @@ def main():
     save_cache(cache)
     print(f"Cached {len(cache)} locations")
     
-    # Get default style from config (default to 'positron' if not specified)
-    default_style = data.get('default_style', 'positron')
+    # Get default style from config. alidade_smooth is the fallback: a clean light
+    # basemap from Stadia, which authenticates by domain and needs no key.
+    default_style = data.get('default_style', 'alidade_smooth')
     print(f"Using map style: {default_style}")
     
     # Get default pin style from config (default to 'burgundy_circle' if not specified)
