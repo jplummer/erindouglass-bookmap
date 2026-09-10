@@ -8,18 +8,17 @@ There are several ways to add the book location map to your Squarespace site. Ch
 
 ### Quick Preview
 
-**Option 1: Open directly**
+**Serve it, don't just open it:**
 ```bash
-open output/index.html
+python3 -m http.server 8000 --directory output
 ```
-Or double-click `output/index.html` in Finder.
+Then visit `http://localhost:8000` in your browser, which shows `index.html` —
+the file you will upload. The style chooser is at `http://localhost:8000/preview.html`.
 
-**Option 2: Local web server (recommended)**
-```bash
-cd output
-python3 -m http.server 8000
-```
-Then visit `http://localhost:8000` in your browser.
+Double-clicking `output/index.html` in Finder mostly works, but the Stadia map
+styles (watercolor, terrain, toner) come back blank when the page is opened as a
+file rather than served. That is a quirk of previewing, not a problem with the
+map.
 
 This lets you:
 - ✅ Check that all books appear correctly
@@ -29,6 +28,32 @@ This lets you:
 - ✅ Make sure everything looks good before uploading
 
 Once you're happy with the preview, proceed with one of the embedding methods below.
+
+## Before Anything Else: Register Your Domain With Stadia
+
+**Do this first, or the map will be a blank white box on your site.**
+
+The default map style is Stamen Watercolor, served by Stadia Maps. Stadia will
+not serve tiles to a page unless it recognizes the domain the page is on. It has
+nothing to do with Squarespace and nothing to do with the upload method you pick
+below — it happens no matter how the map gets onto the page.
+
+1. Sign in at https://client.stadiamaps.com/ (a free account is enough; the free
+   tier covers noncommercial use).
+2. Open **Manage Properties**.
+3. Under **Authentication Configuration**, add your site's domain — the one
+   visitors see in the address bar, e.g. `erindouglass.com`.
+4. If your site is also reachable at `www.`, add that too.
+
+No API key is involved anywhere in this project. The domain entry is the whole
+authorization mechanism.
+
+**If you would rather not deal with this at all**, switch to a style that needs
+no account. Set `default_style: osm` (standard OpenStreetMap) in `books.yaml`,
+rebuild, and skip this section entirely. You lose the watercolor look and gain
+one less thing that can break.
+
+---
 
 ## Method 1: Upload HTML File (Recommended)
 
@@ -41,7 +66,8 @@ This is the simplest method if you have a Squarespace plan that supports file up
    python3 build.py
    ```
 
-2. **Upload the HTML file**:
+2. **Upload the HTML file** (`output/index.html`, not `preview.html` — that one
+   carries the style-chooser panel and isn't meant for a live page):
    - Go to your Squarespace site settings
    - Navigate to **Settings** → **Files**
    - Upload `output/index.html`
@@ -152,6 +178,14 @@ For a map that adjusts to screen size:
 - Check that the HTML file uploaded correctly
 - Verify the URL in the iframe is correct
 - Make sure your Squarespace plan supports Code Blocks
+
+### Pins and Controls Appear, But the Map Behind Them Is Blank White
+
+The tile provider is refusing the request. This is almost always the Stadia
+domain registration described at the top of this guide. Open your browser's
+developer console on the live page and look for 401 responses from
+`tiles.stadiamaps.com` — that confirms it. Add the domain in the Stadia
+dashboard, or switch `default_style` to `osm` and rebuild.
 
 ### Map Looks Small
 

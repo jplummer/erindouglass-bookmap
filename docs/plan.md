@@ -8,37 +8,43 @@ Static interactive map showing where reviewed books are set.
 - YAML input file for easy editing
 - Python build script for generation
 - Leaflet.js for interactive mapping
-- Individual pins with smart offset for duplicates
+- Individual pins with a random 120-280 km offset for duplicate coordinates
 - Off-screen indicators showing hidden pins
-- 26 map style options (CartoDB, OSM, Stamen, ESRI, etc.)
+- 21 map style options in the preview menu (Stadia/Stamen, OSM, Esri, OpenTopoMap,
+  CyclOSM); four label/line overlay styles remain available but unlisted
 - 6 pin style options
 - Dual output: production + preview with style chooser
-- Self-contained HTML files
+- Single-file HTML output (inline CSS, JS, and book data; external CDN, tiles, covers)
 
 ---
 
 ## Current Status
 
-✅ **POLISHING** - Project is working and deployable
+✅ **READY TO DEPLOY** - Working and complete; not yet live on Erin's site (as of 2026-09-10)
 
 **Completed:**
 - 44 books with covers and review links in books.yaml
 - Build script with YAML validation and geocoding cache
 - Self-contained HTML output (production + preview)
 - Format documentation in books.yaml
-- Multiple map/pin styles (default: positron map, burgundy circles)
-- Auto-generated cover images from Google Books (embeddable, no local files)
+- Multiple map/pin styles (default: watercolor map, burgundy circles)
+- Cover images from Open Library (switched from Google Books in febee22 for CORS reliability on web servers)
 - Metadata enrichment tool (`enrich_books.py`) for auto-filling book data from Google Books API
 - Combined README with setup and user guide
 - Squarespace embedding instructions
 
 **Not Yet Verified:**
 - Squarespace embedding in production (instructions provided)
-- Some locations may need refinement (some are generic like "United States")
+- Some locations may need refinement (some are generic like "United States",
+  which geocodes to the country centroid and then gets offset, producing the
+  cluster over the American Midwest)
 
 **Known Limitations:**
 - Geocoding may fail for ambiguous location names
-- Book covers depend on Google Books having them indexed by ISBN
+- Book covers depend on Open Library having them indexed by ISBN
+- `enrich_books.py` still writes Google Books cover URLs, so newly enriched books
+  are inconsistent with the rest of `books.yaml` and may not load from a server.
+  Open bug; swap the `cover:` by hand until the script is fixed.
 
 ---
 
@@ -82,13 +88,23 @@ erindouglass-bookmap/
 
 ### Map Library
 - **Leaflet.js** (CDN)
-- **Leaflet.markercluster** (CDN)
-- **CartoDB Positron tiles** (default: free, no API key, light minimal style)
+- **Marker clustering was removed.** Duplicate coordinates get a random offset
+  instead, which keeps individual books clickable at the cost of pin accuracy.
+- **Stamen Watercolor via Stadia Maps** is the current default (`books.yaml`),
+  which requires domain authentication on any live site. `alidade_smooth`, also
+  Stadia, is the code-level fallback.
+- **CARTO styles removed 2026-09-10.** Their tiles return 200 with an API KEY
+  REQUIRED watermark burned into the image. A key would have to ship inside a
+  public HTML file, so the styles went instead.
 
 ### Output Format
-- **Self-contained HTML files**: all CSS/JavaScript embedded inline
+- **Single-file HTML**: all CSS/JavaScript embedded inline
 - Book data embedded as JSON
-- Upload HTML files from `output` folder (book covers load from Google Books)
+- Runtime dependencies: Leaflet from unpkg, tiles from the chosen provider,
+  covers from Open Library
+- Upload `output/index.html` only. `preview.html` is the style-chooser build.
+- No API key anywhere: Stadia authenticates by registered domain, and accepts
+  unauthenticated localhost requests for local previews.
 
 ---
 
@@ -96,8 +112,10 @@ erindouglass-bookmap/
 
 **Note:** The project is functional as-is. These are optional improvements:
 
-1. Deploy to Squarespace and verify embedding works
+1. Register Erin's domain as a Stadia property, then deploy to Squarespace and
+   verify embedding works. Without the property the watercolor tiles 401.
 2. Refine generic locations to be more specific where needed
+3. Fix `enrich_books.py` to emit Open Library cover URLs, matching the data
 
 ---
 
