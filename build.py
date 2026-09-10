@@ -1212,7 +1212,7 @@ def generate_html(books_data, preview_mode=False, default_style='alidade_smooth'
         buttons_html = ""
         for style_id, style_name in styles:
             active_class = " active" if style_id == default_style else ""
-            buttons_html += f'            <button class="style-btn{active_class}" data-style="{style_id}" onclick="switchStyle(\'{style_id}\')">{style_name}</button>\n'
+            buttons_html += f'            <button type="button" class="style-btn{active_class}" data-style="{style_id}" onclick="switchStyle(\'{style_id}\')">{style_name}</button>\n'
         
         # Generate pin style buttons
         pin_styles_list = [
@@ -1227,13 +1227,13 @@ def generate_html(books_data, preview_mode=False, default_style='alidade_smooth'
         pin_buttons_html = ""
         for pin_id, pin_name in pin_styles_list:
             active_class = " active" if pin_id == default_pin_style else ""
-            pin_buttons_html += f'            <button class="pin-btn{active_class}" data-pin="{pin_id}" onclick="switchPinStyle(\'{pin_id}\')">{pin_name}</button>\n'
+            pin_buttons_html += f'            <button type="button" class="pin-btn{active_class}" data-pin="{pin_id}" onclick="switchPinStyle(\'{pin_id}\')">{pin_name}</button>\n'
         
         html += f"""
     
     <!-- Combined Style Panel (preview mode only) -->
     <div class="style-panel" id="stylePanel">
-        <button class="panel-toggle" onclick="togglePanel()">
+        <button type="button" class="panel-toggle" onclick="togglePanel()">
             <span>Map & Pin Styles</span>
             <span class="toggle-icon">▼</span>
         </button>
