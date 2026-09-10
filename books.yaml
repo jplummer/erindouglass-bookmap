@@ -9,7 +9,7 @@ books:
   review: https://www.csmonitor.com/Books/Author-Q-As/2025/0926/super-natural-alex-riley
   genre: Science
   year: 2025
-  cover: https://covers.openlibrary.org/b/isbn/9781324079187-L.jpg
+  cover: https://books.google.com/books?vid=ISBN9781324079187&printsec=frontcover&img=1&zoom=1
 - title: Monopoly X
   author: Philip E. Orbanes
   isbn: '9780063425132'
@@ -18,7 +18,7 @@ books:
   review: https://www.csmonitor.com/Books/Author-Q-As/2025/0725/monopoly-x-philip-orbanes-world-war-2
   genre: History
   year: 2025
-  cover: https://covers.openlibrary.org/b/isbn/9780063425132-L.jpg
+  cover: https://books.google.com/books?vid=ISBN9780063425132&printsec=frontcover&img=1&zoom=1
 - title: The Rarest Fruit
   author: Gaëlle Bélem
   isbn: '9798889660996'
@@ -27,7 +27,7 @@ books:
   review: https://www.csmonitor.com/Books/Book-Reviews/2025/0710/black-botanist-edmond-albius-19th-century
   genre: Historical Fiction
   year: 2025
-  cover: https://covers.openlibrary.org/b/isbn/9798889660996-L.jpg
+  cover: https://books.google.com/books?vid=ISBN9798889660996&printsec=frontcover&img=1&zoom=1
 - title: Amity
   author: Nathan Harris
   isbn: '9780316456241'
@@ -37,7 +37,7 @@ books:
   review: https://www.csmonitor.com/Books/Book-Reviews/2025/1126/black-western-amity-nathan-harris
   genre: Historical Fiction
   year: 2025
-  cover: https://covers.openlibrary.org/b/isbn/9780316456241-L.jpg
+  cover: https://books.google.com/books?vid=ISBN9780316456241&printsec=frontcover&img=1&zoom=1
 - title: Cloud Cuckoo Land
   author: Anthony Doerr
   isbn: '9781982168438'
@@ -113,7 +113,7 @@ books:
   review: https://www.csmonitor.com/Books/Author-Q-As/2025/0529/michelle-young-the-art-spy-second-world-war
   genre: Biography
   year: 2025
-  cover: https://covers.openlibrary.org/b/isbn/9780063295896-L.jpg
+  cover: https://books.google.com/books?vid=ISBN9780063295896&printsec=frontcover&img=1&zoom=1
 - title: The Dream Hotel
   author: Laila Lalami
   isbn: '9780593317600'
@@ -122,7 +122,7 @@ books:
   review: https://www.csmonitor.com/Books/Author-Q-As/2025/0314/laila-lalami-the-dream-hotel
   genre: Fiction
   year: 2025
-  cover: https://covers.openlibrary.org/b/isbn/9780593317600-L.jpg
+  cover: https://books.google.com/books?vid=ISBN9780593317600&printsec=frontcover&img=1&zoom=1
 - title: 'Ingenious: A Biography of Benjamin Franklin, Scientist'
   author: Richard Munson
   isbn: '9780393882230'
@@ -250,7 +250,7 @@ books:
   review: https://www.csmonitor.com/Books/Author-Q-As/2023/0213/A-daring-escape-from-slavery-and-the-love-story-behind-it
   genre: History
   year: 2024
-  cover: https://covers.openlibrary.org/b/isbn/9781501191060-L.jpg
+  cover: https://books.google.com/books?vid=ISBN9781501191060&printsec=frontcover&img=1&zoom=1
 - title: The Consequences
   author: Manuel Muñoz
   isbn: '9781644452066'
@@ -287,7 +287,7 @@ books:
   review: https://www.csmonitor.com/Books/Book-Reviews/2022/0727/Survival-tale-The-Wall-pits-a-woman-against-strange-forces
   genre: Fiction
   year: 2022
-  cover: https://covers.openlibrary.org/b/isbn/9780811231947-L.jpg
+  cover: https://books.google.com/books?vid=ISBN9780811231947&printsec=frontcover&img=1&zoom=1
 - title: Iona Iverson's Rules for Commuting
   author: Clare Pooley
   isbn: '9781984878649'
@@ -325,7 +325,7 @@ books:
   review: https://www.csmonitor.com/Books/Book-Reviews/2022/0328/Whispers-lies-and-coercion-fail-to-vanquish-truth
   genre: Thriller
   year: 2023
-  cover: https://covers.openlibrary.org/b/isbn/9781982158965-L.jpg
+  cover: https://books.google.com/books?vid=ISBN9781982158965&printsec=frontcover&img=1&zoom=1
 - title: Thank You, Mr. Nixon
   author: Gish Jen
   isbn: '9780593319895'

@@ -23,6 +23,47 @@ from ruamel.yaml import YAML
 # Fields we can enrich
 ENRICHABLE_FIELDS = ['isbn', 'author', 'year', 'genre', 'cover']
 
+def googlebooks_cover_url(isbn):
+    """Google Books' static cover link, derived from an ISBN alone.
+
+    Needs no API call and so no quota, and it redirects to a real JPEG for books
+    Open Library has no artwork for. Used only as a fallback.
+    """
+    clean = re.sub(r"[^0-9Xx]", "", str(isbn or ""))
+    if not clean:
+        return None
+    return (f"https://books.google.com/books?vid=ISBN{clean}"
+            "&printsec=frontcover&img=1&zoom=1")
+
+
+def cover_url_for_isbn(isbn):
+    """Best available cover URL for an ISBN, or None.
+
+    Prefers Open Library, which serves covers from an ordinary CDN with permissive
+    CORS. Open Library answers every cover request with HTTP 200 whether or not it
+    has artwork - a book it doesn't have gets a 1x1 transparent GIF, which renders
+    as an invisible gap rather than an error. So availability is checked through
+    the Books API, where a missing cover is an explicit null, and books Open
+    Library lacks fall back to Google Books.
+
+    Note: the covers endpoint's own `?default=false` parameter is not a usable
+    check. It answers 404 for every ISBN, present or not.
+    """
+    clean = re.sub(r"[^0-9Xx]", "", str(isbn or ""))
+    if not clean:
+        return None
+    api = (f"https://openlibrary.org/api/books?bibkeys=ISBN:{clean}"
+           "&format=json&jscmd=data")
+    try:
+        with urllib.request.urlopen(api, timeout=15) as response:
+            record = json.loads(response.read().decode()).get(f"ISBN:{clean}")
+        if record and record.get("cover"):
+            return f"https://covers.openlibrary.org/b/isbn/{clean}-L.jpg"
+    except Exception as e:
+        print(f"  Open Library lookup failed for {clean}: {e}")
+    return googlebooks_cover_url(clean)
+
+
 def fetch_google_books_by_isbn(isbn):
     """Fetch book metadata from Google Books API using ISBN."""
     clean_isbn = isbn.replace('-', '').replace(' ', '')
@@ -58,7 +99,7 @@ def fetch_google_books_by_title_author(title, author=None):
     
     return None
 
-def extract_metadata(volume_info):
+def extract_metadata(volume_info, isbn_hint=None):
     """Extract relevant fields from Google Books volume info."""
     metadata = {}
     
@@ -107,14 +148,15 @@ def extract_metadata(volume_info):
         else:
             metadata['genre'] = category
     
-    # Cover URL
-    if 'imageLinks' in volume_info:
-        # Prefer higher resolution images
-        if 'thumbnail' in volume_info['imageLinks']:
-            cover_url = volume_info['imageLinks']['thumbnail']
-            # Try to get higher resolution by modifying zoom parameter
-            cover_url = cover_url.replace('zoom=1', 'zoom=0')
-            metadata['cover'] = cover_url
+    # Cover URL, from Open Library rather than Google Books - see
+    # openlibrary_cover_url() for why. Falls back to the ISBN we were given when
+    # the API response doesn't carry one of its own.
+    cover_isbn = metadata.get('isbn') or isbn_hint
+    cover_url = cover_url_for_isbn(cover_isbn)
+    if cover_url:
+        metadata['cover'] = cover_url
+    elif cover_isbn:
+        print(f"  No cover found for ISBN {cover_isbn}; leaving cover unset")
     
     return metadata
 
@@ -277,14 +319,14 @@ def get_enrichment_for_book(book):
         print(f"  Fetching by ISBN: {book['isbn']}")
         volume_info = fetch_google_books_by_isbn(book['isbn'])
         if volume_info:
-            return extract_metadata(volume_info)
+            return extract_metadata(volume_info, isbn_hint=book['isbn'])
     
     # Fallback to title/author search
     author = book.get('author')
     print(f"  Fetching by title/author: {title}" + (f" by {author}" if author else ""))
     volume_info = fetch_google_books_by_title_author(title, author)
     if volume_info:
-        return extract_metadata(volume_info)
+        return extract_metadata(volume_info, isbn_hint=book.get('isbn'))
     
     return None
 
