@@ -1,4 +1,5 @@
 default_style: watercolor
+default_pin_style: burgundy_circle
 books:
 - title: Super Natural
   author: Alex Riley

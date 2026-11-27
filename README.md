@@ -53,6 +53,8 @@ Generates two files:
 
 See `docs/squarespace_guide.md` for embedding instructions.
 
+The plan, with what's built and what's next, is in `docs/plan.md`.
+
 ---
 
 ## Adding Books
